@@ -55,7 +55,7 @@ export const registerRunCollectionTool = (server: McpServer, { registry }: ToolC
           .string()
           .optional()
           .describe(
-            'Path to a .csv or .json data file, absolute or relative to the collection directory. Each row becomes the variables for one iteration.'
+            'Path to a .csv or .json data file inside the collection, absolute or relative to the collection directory. Each row becomes the variables for one iteration.'
           ),
         parallel: z.boolean().optional().describe('Run iterations in parallel instead of one after another.'),
         bail: z.boolean().optional().describe('Stop the run at the first failing request, assertion, or test.'),
@@ -102,7 +102,21 @@ export const registerRunCollectionTool = (server: McpServer, { registry }: ToolC
         }
       }
 
-      const dataFilePath = dataFile ? path.resolve(collection.path, dataFile) : undefined;
+      let dataFilePath: string | undefined;
+      if (dataFile) {
+        const resolved = registry.resolveDataFilePath(collectionPath, dataFile);
+        if (!resolved) {
+          return textResult(
+            {
+              error: `Data file must be inside the collection "${collection.name}": ${dataFile}`,
+              hint: 'Pass a path relative to the collection directory, or an absolute path inside it.'
+            },
+            true
+          );
+        }
+        dataFilePath = resolved;
+      }
+
       if (dataFilePath && !isDataFile(dataFilePath)) {
         return textResult(
           {

@@ -262,6 +262,19 @@ export class CollectionRegistry {
     }
   }
 
+  // A data file has to live inside the collection, symlinks included, so a run can't read a file the collection
+  // doesn't hold. Reserved folders are refused, as they are for requests and folders.
+  resolveDataFilePath(collectionPath: string, relativePath: string): string | null {
+    const collection = this.find(collectionPath);
+    if (!collection) return null;
+
+    const target = path.resolve(collection.path, relativePath);
+    if (!isInside(collection.path, target)) return null;
+    if (!isInsideOnDisk(collection.path, target)) return null;
+
+    return target;
+  }
+
   // A folder to put requests in, created on write if missing; "" is the collection root.
   resolveFolderTarget(collectionPath: string, relativePath: string): string | null {
     const collection = this.find(collectionPath);

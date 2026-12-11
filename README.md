@@ -177,6 +177,7 @@ The authoring tools write straight to your collection files, with no undo, keep 
 - `.yml` environments and `workspace.yml` are edited in place, so comments and other entries stay as they were.
 - Secret values are never written. Bruno keeps them outside collection files, so `set_environment_variable` writes a secret variable by name only; pass the value in `variables` to `execute_request` or `run_collection` to use it.
 - Every write stays inside the collection: paths that leave it (including through symlinks), the `environments` folder, `.git`, and `node_modules` (in any letter case) are refused. A `write_request` or `delete_request` call that includes one bad path writes or deletes nothing.
+- A `dataFile` passed to `run_collection` has to live inside the collection as well, symlinks included; a path that leaves it is refused before the run starts.
 
 ## Collection discovery
 

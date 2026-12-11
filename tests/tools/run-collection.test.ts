@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -8,6 +9,7 @@ import {
   FIXTURES_DIR,
   callTool,
   connectClient,
+  copyCollection,
   makeTempDir,
   removeTempDirs,
   startHttpServer,
@@ -155,10 +157,13 @@ describe('run_collection', () => {
   });
 
   it.each([
-    ['a JSON object instead of an array', () => 'bruno.json'],
-    ['a CSV with only a header', () => path.join(writeFiles(makeTempDir(), { 'empty.csv': 'userId\n' }), 'empty.csv')]
-  ])('explains that nothing ran for %s', async (_label, dataFile) => {
-    const { isError, body } = await run({ dataFile: dataFile() });
+    ['a JSON object instead of an array', () => ({ dataFile: 'bruno.json', collectionPath: BRU_COLLECTION })],
+    [
+      'a CSV with only a header',
+      () => ({ dataFile: 'empty.csv', collectionPath: writeFiles(copyCollection(BRU_COLLECTION), { 'empty.csv': 'userId\n' }) })
+    ]
+  ])('explains that nothing ran for %s', async (_label, build) => {
+    const { isError, body } = await run(build());
 
     expect(isError).toBe(true);
     expect(body.summary).toMatchObject({ iterations: 0, total: 0 });
@@ -186,6 +191,39 @@ describe('run_collection', () => {
       expect(isError).toBe(true);
       expect(body.error).toBe('The environment "production" doesn\'t exist in the "Run Fixture" collection.');
       expect([...body.availableEnvironments].sort()).toEqual(['local', 'staging']);
+    });
+
+    it.each([
+      [
+        'that leaves the collection through ..',
+        () => {
+          const outside = writeFiles(makeTempDir(), { 'outside.csv': 'userId\n1\n' });
+          return { dataFile: path.relative(BRU_COLLECTION, path.join(outside, 'outside.csv')), collectionPath: BRU_COLLECTION };
+        }
+      ],
+      [
+        'outside the collection',
+        () => {
+          const outside = writeFiles(makeTempDir(), { 'outside.csv': 'userId\n1\n' });
+          return { dataFile: path.join(outside, 'outside.csv'), collectionPath: BRU_COLLECTION };
+        }
+      ],
+      [
+        'behind a symlink that leaves the collection',
+        () => {
+          const outside = writeFiles(makeTempDir(), { 'outside.csv': 'userId\n1\n' });
+          const collection = copyCollection(BRU_COLLECTION);
+          fs.symlinkSync(path.join(outside, 'outside.csv'), path.join(collection, 'linked.csv'));
+          return { dataFile: 'linked.csv', collectionPath: collection };
+        }
+      ]
+    ])('refuses a data file %s', async (_label, build) => {
+      const { dataFile, collectionPath } = build();
+      const { isError, body } = await run({ collectionPath, dataFile });
+
+      expect(isError).toBe(true);
+      expect(body.error).toBe(`Data file must be inside the collection "Run Fixture": ${dataFile}`);
+      expect(body.summary).toBeUndefined();
     });
 
     it.each(['missing.csv', 'health.bru', 'users'])('rejects data file "%s"', async (dataFile) => {
